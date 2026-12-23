@@ -108,3 +108,14 @@ def test_adapters_never_self_ingest_memlint_reports(tmp_path: Path) -> None:
     _, entries = load_memories(tmp_path, MemlintConfig())
     assert len(entries) == 1
     assert entries[0].text == "[2026-06-01] [user] Real memory."
+
+
+def test_discovery_skips_oversized_files(tmp_path: Path) -> None:
+    cfg = MemlintConfig()
+    cfg.budget.max_file_size_bytes = 100
+    (tmp_path / "huge.md").write_text("- " + ("x" * 200) + "\n", encoding="utf-8")
+    (tmp_path / "small.md").write_text("- [2026-06-01] [user] Small.\n", encoding="utf-8")
+
+    files, entries = load_memories(tmp_path, cfg)
+    assert [f.name for f in files] == ["small.md"]
+    assert len(entries) == 1

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import shutil
+import tempfile
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -166,22 +168,37 @@ def apply_interactive_fix(
         original_text = path.read_text(encoding="utf-8", errors="replace")
         has_trailing_newline = original_text.endswith("\n")
         original_lines = original_text.splitlines()
+        is_jsonl = path.suffix.lower() in {".jsonl", ".ndjson"}
         updated_lines = _apply_issues_to_lines(
             original_lines,
             approved,
-            is_jsonl=path.suffix.lower() in {".jsonl", ".ndjson"},
+            is_jsonl=is_jsonl,
         )
         if updated_lines == original_lines:
             continue
 
-        # Mandatory backup before writing.
+        # Pre-write structural integrity check for JSONL files.
+        if is_jsonl:
+            for line in updated_lines:
+                if line.strip():
+                    json.loads(line)
+
+        # Mandatory backup before writing, then atomic temp-file swap.
         backup_path = create_timestamped_backup(path)
         result.backups.append(backup_path)
 
         new_content = "\n".join(updated_lines) + (
             "\n" if has_trailing_newline and updated_lines else ""
         )
-        path.write_text(new_content, encoding="utf-8")
+        fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as tmp_file:
+                tmp_file.write(new_content)
+            os.replace(tmp_name, path)
+        except Exception:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+            raise
         result.applied += len(approved)
         result.modified_files.append(path)
 

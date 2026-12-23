@@ -112,7 +112,7 @@ def _tool_memory_audit_entry(args: dict[str, Any]) -> dict[str, Any]:
     cfg = load_config()
     entries: list[MemoryEntry] = []
     existing_path = args.get("existing_path")
-    if existing_path:
+    if existing_path and Path(str(existing_path)).exists():
         from memlint.adapters import load_memories
 
         _, existing = load_memories(Path(str(existing_path)), cfg)

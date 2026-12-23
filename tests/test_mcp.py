@@ -67,3 +67,28 @@ def test_mcp_tool_calls_over_stdio(tmp_path: Path) -> None:
 
     scan_payload = json.loads(responses[1]["result"]["content"][0]["text"])
     assert scan_payload["summary"]["entries_scanned"] == 1
+
+
+def test_mcp_audit_entry_handles_nonexistent_existing_path(tmp_path: Path) -> None:
+    missing = tmp_path / "DOES_NOT_EXIST_YET.md"
+    resp = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 99,
+            "method": "tools/call",
+            "params": {
+                "name": "memory_audit_entry",
+                "arguments": {
+                    "text": "Always use uv for Python projects.",
+                    "existing_path": str(missing),
+                    "origin": "user_explicit",
+                    "timestamp": "2026-06-01",
+                    "mock": True,
+                },
+            },
+        }
+    )
+    assert resp is not None
+    assert resp["result"]["isError"] is False
+    payload = json.loads(resp["result"]["content"][0]["text"])
+    assert payload["safe_to_write"] is True

@@ -45,13 +45,20 @@ def discover_memory_files(target: Path, config: MemlintConfig) -> list[Path]:
         raise FileNotFoundError(f"Target path does not exist: {target}")
 
     found: list[Path] = []
+    max_bytes = config.budget.max_file_size_bytes
     for item in sorted(target.rglob("*")):
         if not item.is_file():
             continue
         if _is_ignored(item, config.ignore):
             continue
-        if is_supported_file(item):
-            found.append(item)
+        if not is_supported_file(item):
+            continue
+        try:
+            if item.stat().st_size > max_bytes:
+                continue
+        except OSError:
+            continue
+        found.append(item)
     return found
 
 

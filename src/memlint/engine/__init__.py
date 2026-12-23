@@ -75,19 +75,19 @@ def audit_entries(
         mode = "llm"
         semantic_issues = run_llm_semantic(entries, config)
 
-    # First-principles reconciliation: a semantic conflict supersedes a lexical near_duplicate
-    # on the same entry (e.g., "Database is PostgreSQL" vs "Database is MySQL").
-    conflict_primary_ids = {
-        i.entry_ids[0] for i in semantic_issues if i.rule_id == "conflict" and i.entry_ids
+    # First-principles reconciliation: a semantic conflict between (loser, winner) supersedes
+    # lexical near_duplicate on EITHER entry, preventing silent deletion of the winning rule.
+    conflict_involved_ids = {
+        eid for i in semantic_issues if i.rule_id == "conflict" for eid in i.entry_ids
     }
-    if conflict_primary_ids:
+    if conflict_involved_ids:
         issues = [
             i
             for i in issues
             if not (
                 i.rule_id == "near_duplicate"
                 and i.entry_ids
-                and i.entry_ids[0] in conflict_primary_ids
+                and any(eid in conflict_involved_ids for eid in i.entry_ids)
             )
         ]
     issues.extend(semantic_issues)

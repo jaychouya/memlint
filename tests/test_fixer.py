@@ -61,3 +61,20 @@ def test_fixer_does_not_corrupt_structured_json_files(tmp_path: Path) -> None:
     result = apply_interactive_fix(report, prompt_fn=lambda _issue: "y")
     assert result.applied == 0
     assert jfile.read_text(encoding="utf-8") == original
+
+
+def test_fix_preserves_winning_conflict_entry_with_high_lexical_overlap(tmp_path: Path) -> None:
+    jl = tmp_path / "agent.jsonl"
+    jl.write_text(
+        '{"id":"m1","role":"user","timestamp":"2026-06-01","content":"Always reply in Chinese when summarizing architecture decisions."}\n'
+        '{"id":"m2","role":"user","timestamp":"2026-06-02","content":"Always reply in English when summarizing architecture decisions."}\n',
+        encoding="utf-8",
+    )
+    report = scan_path(jl, MemlintConfig(), mock=True)
+    # Conflict loser (m1) is flagged; winner (m2) must NOT be flagged as near_duplicate.
+    assert not any(i.rule_id == "near_duplicate" for i in report.issues)
+    result = apply_interactive_fix(report, prompt_fn=lambda _issue: "y")
+    assert result.applied == 1
+    remaining = jl.read_text(encoding="utf-8")
+    assert "Always reply in English" in remaining
+    assert "Always reply in Chinese" not in remaining

@@ -18,6 +18,7 @@ class BudgetConfig(BaseModel):
     max_entry_tokens: int = 200
     max_total_tokens: int = 4000
     near_duplicate_threshold: float = 0.85
+    max_file_size_bytes: int = 5_000_000
 
 
 class RulesConfig(BaseModel):
@@ -105,6 +106,7 @@ ignore = [
 max_entry_tokens = 200
 max_total_tokens = 4000
 near_duplicate_threshold = 0.85
+max_file_size_bytes = 5000000
 
 [rules]
 exact_duplicate = true

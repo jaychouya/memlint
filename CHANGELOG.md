@@ -5,6 +5,14 @@ All notable changes to `memlint` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-23
+
+### Critical Correctness & Reliability Fixes
+- **Zero silent data loss on conflict pairs**: Suppressed `near_duplicate` on **both** entries involved in a semantic `conflict` (loser and winner), preventing `memlint fix` from deleting the newer winning user preference when two conflicting entries share high lexical overlap.
+- **Atomic writes & JSONL integrity check**: `fixer.py` now validates remaining JSONL lines before writing and swaps files atomically via `tempfile` + `os.replace`.
+- **Oversized file guard**: Added `budget.max_file_size_bytes` (default 5 MB) so recursive scans never stall on huge dataset JSONs.
+- **MCP first-write bootstrap**: `memory_audit_entry` now gracefully handles a non-existent `existing_path` when an agent is creating its first memory file.
+
 ## [0.1.2] - 2026-12-23
 
 ### User Experience Upgrades
