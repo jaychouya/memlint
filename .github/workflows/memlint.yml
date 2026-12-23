@@ -1,0 +1,35 @@
+name: memlint Memory Audit
+
+on:
+  pull_request:
+    paths:
+      - "**/MEMORY.md"
+      - "**/CLAUDE.md"
+      - "**/AGENTS.md"
+      - "**/.cursorrules"
+      - "**/*memory*.json"
+      - "**/*memory*.jsonl"
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install memlint
+        run: pip install memlint
+      - name: Run memlint audit
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -n "$OPENAI_API_KEY" ]; then
+            memlint scan . --format md --output memlint-report.md --fail-on error
+          else
+            memlint scan . --offline --format md --output memlint-report.md --fail-on error
+          fi
+      - name: Publish report to job summary
+        if: always()
+        run: cat memlint-report.md >> "$GITHUB_STEP_SUMMARY"

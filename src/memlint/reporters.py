@@ -1,0 +1,173 @@
+"""Report formatters: terminal (Rich), JSON, Markdown, and standalone HTML."""
+
+from __future__ import annotations
+
+import html
+import json
+
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+
+from memlint.models import ScanReport
+
+_SEV_STYLE = {
+    "error": "bold red",
+    "warn": "bold yellow",
+    "info": "cyan",
+}
+
+
+def render_terminal(report: ScanReport, console: Console) -> None:
+    """Render a Rich-formatted terminal report."""
+    s = report.summary
+    saved = max(0, s.total_tokens - s.estimated_tokens_after_fix)
+    pct = (saved / s.total_tokens * 100) if s.total_tokens > 0 else 0.0
+
+    header = (
+        f"[bold]Target:[/bold] {report.target}   "
+        f"[bold]Mode:[/bold] {s.mode}   "
+        f"[bold]Files:[/bold] {s.files_scanned}   "
+        f"[bold]Entries:[/bold] {s.entries_scanned}\n"
+        f"[bold]Tokens:[/bold] {s.total_tokens} -> ~{s.estimated_tokens_after_fix} "
+        f"([green]-{saved} / {pct:.1f}%[/green])   "
+        f"[bold red]Errors: {s.errors}[/bold red]   "
+        f"[bold yellow]Warnings: {s.warnings}[/bold yellow]   "
+        f"[cyan]Info: {s.infos}[/cyan]   "
+        f"[dim]{s.duration_ms}ms[/dim]"
+    )
+    console.print(Panel(header, title="memlint Audit Report", border_style="blue"))
+
+    if not report.issues:
+        console.print("[bold green]No issues found. Memory store is clean.[/bold green]")
+        return
+
+    table = Table(show_header=True, header_style="bold magenta", expand=True)
+    table.add_column("Sev", width=6)
+    table.add_column("Rule", width=18)
+    table.add_column("Location", width=28)
+    table.add_column("Action", width=8)
+    table.add_column("Conf", width=6, justify="right")
+    table.add_column("Reason & Evidence")
+
+    for issue in report.issues:
+        sev_style = _SEV_STYLE.get(issue.severity, "white")
+        loc = f"{issue.source_file}:L{issue.line_range[0]}"
+        if issue.line_range[1] != issue.line_range[0]:
+            loc += f"-L{issue.line_range[1]}"
+        detail = f"{issue.reason}\n[dim]> {issue.quote[:120]}[/dim]"
+        table.add_row(
+            f"[{sev_style}]{issue.severity.upper()}[/{sev_style}]",
+            f"{issue.rule_id}\n[dim]({issue.layer})[/dim]",
+            loc,
+            issue.suggested_action,
+            f"{issue.confidence:.0%}",
+            detail,
+        )
+
+    console.print(table)
+
+
+def format_json(report: ScanReport) -> str:
+    """Serialize ScanReport to pretty JSON."""
+    return json.dumps(report.model_dump(), ensure_ascii=False, indent=2)
+
+
+def format_markdown(report: ScanReport) -> str:
+    """Render ScanReport as GitHub-flavored Markdown."""
+    s = report.summary
+    saved = max(0, s.total_tokens - s.estimated_tokens_after_fix)
+    pct = (saved / s.total_tokens * 100) if s.total_tokens > 0 else 0.0
+
+    lines = [
+        "# memlint Audit Report",
+        "",
+        f"- **Target**: `{report.target}`",
+        f"- **Mode**: `{s.mode}`",
+        f"- **Files / Entries**: {s.files_scanned} / {s.entries_scanned}",
+        f"- **Tokens**: {s.total_tokens} -> ~{s.estimated_tokens_after_fix} (-{saved}, {pct:.1f}%)",
+        f"- **Findings**: {s.errors} errors, {s.warnings} warnings, {s.infos} info ({s.duration_ms}ms)",
+        "",
+    ]
+
+    if not report.issues:
+        lines.append("No issues found.")
+        return "\n".join(lines) + "\n"
+
+    lines.extend(
+        [
+            "| Severity | Rule | Layer | Location | Action | Confidence | Reason |",
+            "|---|---|---|---|---|---:|---|",
+        ]
+    )
+    for i in report.issues:
+        loc = f"`{i.source_file}:L{i.line_range[0]}`"
+        reason = i.reason.replace("|", "\\|")
+        lines.append(
+            f"| **{i.severity.upper()}** | `{i.rule_id}` | {i.layer} | {loc} | "
+            f"`{i.suggested_action}` | {i.confidence:.0%} | {reason} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def format_html(report: ScanReport) -> str:
+    """Render ScanReport as a clean standalone HTML page."""
+    s = report.summary
+    saved = max(0, s.total_tokens - s.estimated_tokens_after_fix)
+    pct = (saved / s.total_tokens * 100) if s.total_tokens > 0 else 0.0
+
+    rows = []
+    for i in report.issues:
+        loc = f"{i.source_file}:L{i.line_range[0]}-L{i.line_range[1]}"
+        rows.append(
+            f"<tr class='sev-{html.escape(i.severity)}'>"
+            f"<td><span class='badge {html.escape(i.severity)}'>{html.escape(i.severity.upper())}</span></td>"
+            f"<td><code>{html.escape(i.rule_id)}</code> <small>({html.escape(i.layer)})</small></td>"
+            f"<td><code>{html.escape(loc)}</code></td>"
+            f"<td><code>{html.escape(i.suggested_action)}</code></td>"
+            f"<td>{i.confidence:.0%}</td>"
+            f"<td>{html.escape(i.reason)}<div class='quote'>{html.escape(i.quote[:160])}</div></td>"
+            f"</tr>"
+        )
+
+    rows_html = "\n".join(rows) if rows else "<tr><td colspan='6'>No issues found.</td></tr>"
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>memlint Audit Report</title>
+<style>
+  body {{ font-family: system-ui, -apple-system, sans-serif; margin: 2rem; color: #1f2937; background: #f9fafb; }}
+  h1 {{ margin-bottom: 0.25rem; }}
+  .summary {{ display: flex; gap: 1rem; flex-wrap: wrap; margin: 1rem 0 1.5rem; }}
+  .card {{ background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 0.75rem 1rem; min-width: 140px; }}
+  .card .label {{ font-size: 0.75rem; color: #6b7280; text-transform: uppercase; }}
+  .card .value {{ font-size: 1.25rem; font-weight: 700; }}
+  table {{ width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e5e7eb; }}
+  th, td {{ text-align: left; padding: 0.65rem 0.75rem; border-bottom: 1px solid #e5e7eb; vertical-align: top; }}
+  th {{ background: #f3f4f6; font-size: 0.8rem; text-transform: uppercase; }}
+  .badge {{ padding: 0.15rem 0.45rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700; color: #fff; }}
+  .badge.error {{ background: #dc2626; }}
+  .badge.warn {{ background: #d97706; }}
+  .badge.info {{ background: #2563eb; }}
+  .quote {{ color: #6b7280; font-size: 0.85rem; margin-top: 0.25rem; font-family: ui-monospace, monospace; }}
+</style>
+</head>
+<body>
+  <h1>memlint Audit Report</h1>
+  <p>Target: <code>{html.escape(report.target)}</code> | Mode: <code>{html.escape(s.mode)}</code></p>
+  <div class="summary">
+    <div class="card"><div class="label">Entries</div><div class="value">{s.entries_scanned}</div></div>
+    <div class="card"><div class="label">Errors</div><div class="value">{s.errors}</div></div>
+    <div class="card"><div class="label">Warnings</div><div class="value">{s.warnings}</div></div>
+    <div class="card"><div class="label">Info</div><div class="value">{s.infos}</div></div>
+    <div class="card"><div class="label">Token Savings</div><div class="value">-{saved} ({pct:.1f}%)</div></div>
+    <div class="card"><div class="label">Duration</div><div class="value">{s.duration_ms}ms</div></div>
+  </div>
+  <table>
+    <thead><tr><th>Severity</th><th>Rule</th><th>Location</th><th>Action</th><th>Conf</th><th>Reason &amp; Evidence</th></tr></thead>
+    <tbody>{rows_html}</tbody>
+  </table>
+</body>
+</html>
+"""

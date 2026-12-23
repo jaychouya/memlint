@@ -1,0 +1,78 @@
+"""Multi-source memory discovery and adapter registry."""
+
+from __future__ import annotations
+
+import fnmatch
+from pathlib import Path
+
+from memlint.adapters.markdown import parse_markdown_file
+from memlint.adapters.sqlite_adapter import parse_sqlite_file
+from memlint.adapters.structured import parse_json_file, parse_jsonl_file
+from memlint.config import MemlintConfig
+from memlint.models import MemoryEntry
+
+MARKDOWN_NAMES = {"MEMORY.md", "CLAUDE.md", "AGENTS.md", ".cursorrules"}
+MARKDOWN_SUFFIXES = {".md", ".markdown"}
+JSON_SUFFIXES = {".json"}
+JSONL_SUFFIXES = {".jsonl", ".ndjson"}
+SQLITE_SUFFIXES = {".db", ".sqlite", ".sqlite3"}
+
+
+def _is_ignored(path: Path, ignore_patterns: list[str]) -> bool:
+    parts = path.parts
+    name = path.name
+    for pattern in ignore_patterns:
+        if fnmatch.fnmatch(name, pattern):
+            return True
+        if any(fnmatch.fnmatch(part, pattern) for part in parts):
+            return True
+    return False
+
+
+def is_supported_file(path: Path) -> bool:
+    """Return True if memlint has an adapter for this file."""
+    if path.name in MARKDOWN_NAMES:
+        return True
+    suffix = path.suffix.lower()
+    return suffix in (MARKDOWN_SUFFIXES | JSON_SUFFIXES | JSONL_SUFFIXES | SQLITE_SUFFIXES)
+
+
+def discover_memory_files(target: Path, config: MemlintConfig) -> list[Path]:
+    """Discover all supported memory files from a single file or directory recursively."""
+    if target.is_file():
+        return [target] if is_supported_file(target) else []
+    if not target.is_dir():
+        raise FileNotFoundError(f"Target path does not exist: {target}")
+
+    found: list[Path] = []
+    for item in sorted(target.rglob("*")):
+        if not item.is_file():
+            continue
+        if _is_ignored(item, config.ignore):
+            continue
+        if is_supported_file(item):
+            found.append(item)
+    return found
+
+
+def load_entries_from_file(path: Path) -> list[MemoryEntry]:
+    """Load MemoryEntry items from a single file using the appropriate adapter."""
+    suffix = path.suffix.lower()
+    if path.name in MARKDOWN_NAMES or suffix in MARKDOWN_SUFFIXES:
+        return parse_markdown_file(path)
+    if suffix in JSONL_SUFFIXES:
+        return parse_jsonl_file(path)
+    if suffix in JSON_SUFFIXES:
+        return parse_json_file(path)
+    if suffix in SQLITE_SUFFIXES:
+        return parse_sqlite_file(path)
+    return []
+
+
+def load_memories(target: Path, config: MemlintConfig) -> tuple[list[Path], list[MemoryEntry]]:
+    """Discover and parse all memory entries under target."""
+    files = discover_memory_files(target, config)
+    entries: list[MemoryEntry] = []
+    for file_path in files:
+        entries.extend(load_entries_from_file(file_path))
+    return files, entries

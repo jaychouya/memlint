@@ -1,0 +1,10 @@
+# Copy into your repository's .pre-commit-config.yaml
+repos:
+  - repo: local
+    hooks:
+      - id: memlint-scan
+        name: memlint (AI Agent Memory Hygiene & Security)
+        entry: memlint scan --offline --fail-on error
+        language: system
+        files: '(MEMORY\.md|CLAUDE\.md|AGENTS\.md|\.cursorrules|memory.*\.(md|json|jsonl))$'
+        pass_filenames: true
