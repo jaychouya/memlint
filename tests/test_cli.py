@@ -54,3 +54,26 @@ def test_cli_diff_and_bench(tmp_path: Path) -> None:
     data = json.loads(res_bench.stdout)
     assert data["total_samples"] >= 30
     assert data["f1"] >= 0.85
+
+
+def test_zero_key_graceful_fallback_and_inline_ignore(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    md = tmp_path / "MEMORY.md"
+    md.write_text(
+        "- [2026-06-01] [user] Example email ops@example.com <!-- memlint:ignore:pii_leak -->\n"
+        "- [2026-06-02] [user] Real key sk-proj-1234567890abcdef1234567890abcdef.\n",
+        encoding="utf-8",
+    )
+    # No --offline and no --mock and no OPENAI_API_KEY: should gracefully fall back to local rules.
+    res = runner.invoke(app, ["scan", str(md), "--format", "json"])
+    assert res.exit_code == 0
+    payload = json.loads(res.stdout)
+    assert payload["summary"]["mode"] == "offline"
+    assert len(payload["issues"]) == 1
+    assert payload["issues"][0]["line_range"] == [2, 2]
+
+    # 80-col terminal rendering must show full reason and quote text without truncating to empty.
+    res_term = runner.invoke(app, ["scan", str(md)])
+    assert res_term.exit_code == 0
+    assert "Sensitive credential or PII detected" in res_term.stdout
+    assert "[REDACTED_API_KEY]" in res_term.stdout

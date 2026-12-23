@@ -51,7 +51,9 @@ def main(
 
 @app.command()
 def scan(
-    path: Path = typer.Argument(..., help="Memory file or directory to audit."),
+    path: Path = typer.Argument(
+        Path("."), help="Memory file or directory to audit (defaults to current dir)."
+    ),
     format: Literal["terminal", "json", "md", "html"] = typer.Option(
         "terminal", "--format", "-f", help="Output report format."
     ),
@@ -71,11 +73,18 @@ def scan(
 ) -> None:
     """Audit AI agent memory files for hygiene, conflicts, bloat, and security issues."""
     cfg = load_config(config_file)
+    auto_offline = not offline and not mock and cfg.llm.resolve_api_key() is None
     try:
         report = scan_path(path, cfg, offline=offline, mock=mock)
     except Exception as exc:
         err_console.print(f"[bold red]Error:[/bold red] {exc}")
         raise typer.Exit(2) from exc
+
+    if auto_offline and format == "terminal" and output is None:
+        err_console.print(
+            "[dim]Tip: OPENAI_API_KEY not set — ran local rules only. "
+            "Set OPENAI_API_KEY for LLM semantic checks, or pass --mock to preview semantic findings.[/dim]"
+        )
 
     if format == "terminal":
         if output is not None:
@@ -107,7 +116,9 @@ def scan(
 
 @app.command()
 def diff(
-    path: Path = typer.Argument(..., help="Memory file or directory to inspect."),
+    path: Path = typer.Argument(
+        Path("."), help="Memory file or directory to inspect (defaults to current dir)."
+    ),
     offline: bool = typer.Option(False, "--offline", help="Run local rules only."),
     mock: bool = typer.Option(False, "--mock", help="Run deterministic mock semantic layer."),
     config_file: Path | None = typer.Option(None, "--config", "-c", help="Path to .memlint.toml."),
@@ -129,7 +140,9 @@ def diff(
 
 @app.command()
 def fix(
-    path: Path = typer.Argument(..., help="Memory file or directory to interactively clean."),
+    path: Path = typer.Argument(
+        Path("."), help="Memory file or directory to interactively clean (defaults to current dir)."
+    ),
     offline: bool = typer.Option(False, "--offline", help="Run local rules only."),
     mock: bool = typer.Option(False, "--mock", help="Run deterministic mock semantic layer."),
     yes: bool = typer.Option(

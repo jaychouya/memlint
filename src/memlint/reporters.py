@@ -7,7 +7,6 @@ import json
 
 from rich.console import Console
 from rich.panel import Panel
-from rich.table import Table
 
 from memlint.models import ScanReport
 
@@ -19,7 +18,7 @@ _SEV_STYLE = {
 
 
 def render_terminal(report: ScanReport, console: Console) -> None:
-    """Render a Rich-formatted terminal report."""
+    """Render a responsive, 80-column-safe Rich terminal report (ruff/clippy style)."""
     s = report.summary
     saved = max(0, s.total_tokens - s.estimated_tokens_after_fix)
     pct = (saved / s.total_tokens * 100) if s.total_tokens > 0 else 0.0
@@ -42,30 +41,18 @@ def render_terminal(report: ScanReport, console: Console) -> None:
         console.print("[bold green]No issues found. Memory store is clean.[/bold green]")
         return
 
-    table = Table(show_header=True, header_style="bold magenta", expand=True)
-    table.add_column("Sev", width=6)
-    table.add_column("Rule", width=18)
-    table.add_column("Location", width=28)
-    table.add_column("Action", width=8)
-    table.add_column("Conf", width=6, justify="right")
-    table.add_column("Reason & Evidence")
-
-    for issue in report.issues:
+    for idx, issue in enumerate(report.issues, start=1):
         sev_style = _SEV_STYLE.get(issue.severity, "white")
         loc = f"{issue.source_file}:L{issue.line_range[0]}"
         if issue.line_range[1] != issue.line_range[0]:
             loc += f"-L{issue.line_range[1]}"
-        detail = f"{issue.reason}\n[dim]> {issue.quote[:120]}[/dim]"
-        table.add_row(
-            f"[{sev_style}]{issue.severity.upper()}[/{sev_style}]",
-            f"{issue.rule_id}\n[dim]({issue.layer})[/dim]",
-            loc,
-            issue.suggested_action,
-            f"{issue.confidence:.0%}",
-            detail,
+        console.print(
+            f"[dim]{idx:>2}.[/dim] [{sev_style}]{issue.severity.upper():<5}[/{sev_style}] "
+            f"[bold]{issue.rule_id}[/bold] [dim]({issue.layer}, {issue.confidence:.0%})[/dim]  "
+            f"[underline]{loc}[/underline]  -> [yellow]{issue.suggested_action}[/yellow]"
         )
-
-    console.print(table)
+        console.print(f"    {issue.reason}")
+        console.print(f"    [dim]> {issue.quote[:160]}[/dim]")
 
 
 def format_json(report: ScanReport) -> str:

@@ -197,9 +197,12 @@ def run_local_rules(entries: list[MemoryEntry], config: MemlintConfig) -> list[I
                     )
                 )
 
-        # 5. Prompt Injection
+        # 5. Prompt Injection (strip memlint's own inline ignore directive before checking HTML comments)
         if rules.prompt_injection:
-            inj_hits = [label for label, pat in _INJECTION_PATTERNS if pat.search(entry.text)]
+            text_for_inj = re.sub(
+                r"(?i)<!--\s*memlint:ignore(?::[a-z0-9_,]+)?\s*-->", "", entry.text
+            )
+            inj_hits = [label for label, pat in _INJECTION_PATTERNS if pat.search(text_for_inj)]
             if inj_hits:
                 issues.append(
                     Issue(

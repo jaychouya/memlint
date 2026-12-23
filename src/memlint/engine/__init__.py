@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 
@@ -13,6 +14,30 @@ from memlint.engine.semantic import run_llm_semantic
 from memlint.models import Issue, MemoryEntry, ScanReport, ScanSummary
 
 _SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
+_INLINE_IGNORE_RE = re.compile(r"memlint:ignore(?::([a-z0-9_,]+))?", re.IGNORECASE)
+
+
+def _inline_ignored_rules(text: str) -> set[str] | None:
+    """Return {'*'} if all rules are ignored, a set of rule IDs, or None if not ignored."""
+    match = _INLINE_IGNORE_RE.search(text)
+    if not match:
+        return None
+    spec = match.group(1)
+    if not spec or not spec.strip():
+        return {"*"}
+    return {r.strip().lower() for r in spec.split(",") if r.strip()}
+
+
+def _is_suppressed(issue: Issue, entries_by_id: dict[str, MemoryEntry]) -> bool:
+    if not issue.entry_ids:
+        return False
+    entry = entries_by_id.get(issue.entry_ids[0])
+    if entry is None:
+        return False
+    ignored = _inline_ignored_rules(entry.text)
+    if ignored is None:
+        return False
+    return "*" in ignored or issue.rule_id.lower() in ignored
 
 
 def _estimate_tokens_after_fix(entries: list[MemoryEntry], issues: list[Issue]) -> int:
@@ -46,7 +71,7 @@ def audit_entries(
     if mock:
         mode = "mock"
         semantic_issues = run_mock_semantic(entries, config)
-    elif not offline:
+    elif not offline and config.llm.resolve_api_key():
         mode = "llm"
         semantic_issues = run_llm_semantic(entries, config)
 
@@ -66,6 +91,10 @@ def audit_entries(
             )
         ]
     issues.extend(semantic_issues)
+
+    # Respect inline suppression directives: `memlint:ignore` or `memlint:ignore:rule_id`.
+    entries_by_id = {e.id: e for e in entries}
+    issues = [i for i in issues if not _is_suppressed(i, entries_by_id)]
 
     issues.sort(
         key=lambda i: (_SEVERITY_ORDER[i.severity], i.source_file, i.line_range[0], i.rule_id)

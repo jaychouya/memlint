@@ -5,6 +5,14 @@ All notable changes to `memlint` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-23
+
+### User Experience Upgrades
+- **Zero-key graceful fallback**: Running `memlint scan` without `OPENAI_API_KEY` now automatically runs local rules with a helpful tip instead of failing with an error.
+- **80-column-safe terminal output**: Replaced the wide 6-column table with a crisp `ruff`/`clippy`-style layout so reasons and evidence quotes are never truncated on standard terminals.
+- **Default current-directory path**: `memlint scan`, `memlint diff`, and `memlint fix` now default to `.` when no path is given.
+- **Inline suppression directives**: Support `memlint:ignore` and `memlint:ignore:<rule_id>` inline comments for intentional exceptions in memory files.
+
 ## [0.1.1] - 2026-12-23
 
 ### Fixed & Improved (First Principles + Occam's Razor)
