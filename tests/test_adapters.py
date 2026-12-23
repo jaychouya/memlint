@@ -94,3 +94,17 @@ def test_recursive_discovery_respects_ignore(tmp_path: Path) -> None:
     assert len(files) == 1
     assert files[0].name == ".cursorrules"
     assert len(entries) == 1
+
+
+def test_adapters_never_self_ingest_memlint_reports(tmp_path: Path) -> None:
+    (tmp_path / "report.md").write_text("# memlint Audit Report\n\n- Fake row\n", encoding="utf-8")
+    (tmp_path / "report.json").write_text(
+        json.dumps({"target": ".", "entries": [], "issues": [], "summary": {}}),
+        encoding="utf-8",
+    )
+    (tmp_path / "README.md").write_text("# Repo Docs\n- Not memory\n", encoding="utf-8")
+    (tmp_path / "MEMORY.md").write_text("- [2026-06-01] [user] Real memory.\n", encoding="utf-8")
+
+    _, entries = load_memories(tmp_path, MemlintConfig())
+    assert len(entries) == 1
+    assert entries[0].text == "[2026-06-01] [user] Real memory."

@@ -55,6 +55,9 @@ def _make_id(source: str, start_line: int, text: str) -> str:
 def parse_markdown_file(path: Path) -> list[MemoryEntry]:
     """Parse a Markdown or rules file into atomic MemoryEntry items with exact line ranges."""
     raw = path.read_text(encoding="utf-8", errors="replace")
+    # Never self-ingest memlint's own generated Markdown audit reports.
+    if raw.lstrip().startswith("# memlint Audit Report"):
+        return []
     lines = raw.splitlines()
     entries: list[MemoryEntry] = []
     source = str(path)

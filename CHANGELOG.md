@@ -5,6 +5,14 @@ All notable changes to `memlint` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-23
+
+### Fixed & Improved (First Principles + Occam's Razor)
+- Unified secret/PII detection and redaction into a single source of truth (`tokens.py`), fixing redaction parity for Anthropic `sk-ant-` keys and PEM private key blocks.
+- Prevented self-ingestion of `memlint`'s own generated JSON/Markdown reports and ignored common non-memory repo files (`README*.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `package.json`, `tsconfig.json`) by default.
+- Hardened `fixer.py` to allow line-atomic edits only on line-oriented formats (`.md`, `.cursorrules`, `.jsonl`), preventing accidental JSON syntax corruption.
+- Upgraded LLM semantic batching to send full memory stores in a single call when under 24k tokens, eliminating missed cross-batch conflicts.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

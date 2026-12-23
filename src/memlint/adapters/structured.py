@@ -148,6 +148,9 @@ def parse_json_file(path: Path) -> list[MemoryEntry]:
     if isinstance(data, list):
         records = data
     elif isinstance(data, dict):
+        # Never self-ingest memlint's own generated JSON audit reports.
+        if {"target", "entries", "issues", "summary"}.issubset(data.keys()):
+            return []
         records = [data]
         for key in _CONTAINER_KEYS:
             if isinstance(data.get(key), list):

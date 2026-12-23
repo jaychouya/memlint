@@ -49,3 +49,15 @@ def test_fix_creates_timestamped_backup_and_applies_changes(tmp_path: Path) -> N
     assert "sk-proj-" not in updated
     assert "[REDACTED_API_KEY]" in updated
     assert updated.count("Always use uv.") == 1
+
+
+def test_fixer_does_not_corrupt_structured_json_files(tmp_path: Path) -> None:
+    jfile = tmp_path / "mem.json"
+    original = '{\n  "memories": [\n    {"content": "Same"},\n    {"content": "Same"}\n  ]\n}\n'
+    jfile.write_text(original, encoding="utf-8")
+
+    report = scan_path(jfile, MemlintConfig(), offline=True)
+    assert generate_unified_diff(report) == ""
+    result = apply_interactive_fix(report, prompt_fn=lambda _issue: "y")
+    assert result.applied == 0
+    assert jfile.read_text(encoding="utf-8") == original

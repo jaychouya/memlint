@@ -25,11 +25,18 @@ class FixResult:
     modified_files: list[Path] = field(default_factory=list)
 
 
+_LINE_EDITABLE_SUFFIXES = {".md", ".markdown", ".jsonl", ".ndjson"}
+_LINE_EDITABLE_NAMES = {"MEMORY.md", "CLAUDE.md", "AGENTS.md", ".cursorrules"}
+
+
 def _is_editable_file(source_file: str) -> bool:
+    """Allow line-atomic edits only on line-oriented formats (never corrupt .json or SQLite)."""
     if "::" in source_file:
         return False
     p = Path(source_file)
-    return p.is_file() and p.suffix.lower() not in {".db", ".sqlite", ".sqlite3"}
+    return p.is_file() and (
+        p.name in _LINE_EDITABLE_NAMES or p.suffix.lower() in _LINE_EDITABLE_SUFFIXES
+    )
 
 
 def _apply_issues_to_lines(

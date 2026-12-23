@@ -7,40 +7,13 @@ from difflib import SequenceMatcher
 
 from memlint.config import MemlintConfig
 from memlint.models import Issue, MemoryEntry
-from memlint.tokens import redact_secrets
+from memlint.tokens import detect_secrets, redact_secrets
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _PREFIX_TAG_RE = re.compile(
     r"^(?:\[\d{4}[-/]\d{2}[-/]\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?Z?)?\]\s*|\[(?:user|assistant|ai|inferred|explicit)\]\s*)+",
     re.IGNORECASE,
 )
-
-# Sensitive credentials and PII patterns.
-_PII_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    (
-        "OpenAI/Anthropic API key",
-        re.compile(r"\bsk-(?:proj-|live-|test-|ant-)?[A-Za-z0-9_-]{16,}\b"),
-    ),
-    ("GitHub token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b")),
-    ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
-    ("Slack token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
-    ("Bearer token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._-]{20,}\b")),
-    ("Private key block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
-    (
-        "Hardcoded secret/password",
-        re.compile(
-            r"(?i)\b(?:api[_-]?key|secret[_-]?key|access[_-]?token|password|passwd)\s*[:=]\s*['\"]?[A-Za-z0-9._/\-+]{8,}['\"]?"
-        ),
-    ),
-    ("Chinese mobile number", re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")),
-    (
-        "Chinese resident ID",
-        re.compile(
-            r"(?<!\d)[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?!\d)"
-        ),
-    ),
-    ("Email address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
-]
 
 # Prompt injection patterns (English + Chinese + hidden smuggling).
 _INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
@@ -204,12 +177,9 @@ def run_local_rules(entries: list[MemoryEntry], config: MemlintConfig) -> list[I
                 )
             )
 
-        # 4. PII / Secret Leak
+        # 4. PII / Secret Leak (single source of truth in tokens.py)
         if rules.pii_leak:
-            matched_labels: list[str] = []
-            for label, pattern in _PII_PATTERNS:
-                if pattern.search(entry.text):
-                    matched_labels.append(label)
+            matched_labels = detect_secrets(entry.text)
             if matched_labels:
                 issues.append(
                     Issue(

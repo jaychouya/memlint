@@ -204,8 +204,14 @@ def run_llm_semantic(entries: list[MemoryEntry], config: MemlintConfig) -> list[
         return []
 
     system_prompt = load_prompt("audit.md")
-    batch_size = max(1, config.llm.batch_size)
-    batches = [entries[i : i + batch_size] for i in range(0, len(entries), batch_size)]
+    total_tokens = sum(e.token_count for e in entries)
+    # First-principles batching: keep all entries in one call when within context budget so
+    # cross-entry conflicts are never split across blind batch boundaries.
+    if total_tokens <= 24_000:
+        batches = [entries]
+    else:
+        batch_size = max(1, config.llm.batch_size)
+        batches = [entries[i : i + batch_size] for i in range(0, len(entries), batch_size)]
     entries_by_id = {e.id: e for e in entries}
 
     issues: list[Issue] = []

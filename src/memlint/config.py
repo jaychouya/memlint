@@ -65,6 +65,13 @@ class MemlintConfig(BaseModel):
             "build",
             "*.bak",
             "*.bak.*",
+            "README*.md",
+            "CHANGELOG.md",
+            "CONTRIBUTING.md",
+            "package.json",
+            "package-lock.json",
+            "tsconfig.json",
+            "memlint-report.*",
         ]
     )
     budget: BudgetConfig = Field(default_factory=BudgetConfig)
@@ -85,6 +92,13 @@ ignore = [
   "build",
   "*.bak",
   "*.bak.*",
+  "README*.md",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "package.json",
+  "package-lock.json",
+  "tsconfig.json",
+  "memlint-report.*",
 ]
 
 [budget]
