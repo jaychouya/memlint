@@ -77,3 +77,23 @@ def test_zero_key_graceful_fallback_and_inline_ignore(tmp_path: Path, monkeypatc
     assert res_term.exit_code == 0
     assert "Sensitive credential or PII detected" in res_term.stdout
     assert "[REDACTED_API_KEY]" in res_term.stdout
+
+
+def test_cli_scan_auto_and_undo(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    md = tmp_path / "MEMORY.md"
+    original = "- [2026-06-01] [user] Same.\n- [2026-06-01] [user] Same.\n"
+    md.write_text(original, encoding="utf-8")
+
+    res_auto = runner.invoke(app, ["scan", "--auto", "--offline", "--format", "json"])
+    assert res_auto.exit_code == 0
+    payload = json.loads(res_auto.stdout)
+    assert payload["summary"]["files_scanned"] >= 1
+
+    res_fix = runner.invoke(app, ["fix", str(md), "--offline", "--yes"])
+    assert res_fix.exit_code == 0
+    assert md.read_text(encoding="utf-8") != original
+
+    res_undo = runner.invoke(app, ["undo", str(md)])
+    assert res_undo.exit_code == 0
+    assert md.read_text(encoding="utf-8") == original

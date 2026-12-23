@@ -65,29 +65,16 @@ def parse_semantic_response(
             continue
 
         entry_ids = [str(eid) for eid in item.get("entry_ids", []) if str(eid) in entries_by_id]
-        anchor = entries_by_id.get(entry_ids[0]) if entry_ids else None
+        # Hard grounding invariant: drop hallucinated issues that do not reference a real entry.
+        if not entry_ids:
+            continue
+        anchor = entries_by_id[entry_ids[0]]
 
-        source_file = str(item.get("source_file") or (anchor.source_file if anchor else ""))
-        raw_lr = item.get("line_range")
-        if (
-            isinstance(raw_lr, list)
-            and len(raw_lr) == 2
-            and all(isinstance(x, int) for x in raw_lr)
-        ):
-            line_range = (raw_lr[0], raw_lr[1])
-        elif anchor is not None:
-            line_range = anchor.line_range
-        else:
-            line_range = (1, 1)
+        # Always pin file path and line range from the verified anchor, never LLM-guessed lines.
+        source_file = anchor.source_file
+        line_range = anchor.line_range
 
-        raw_rel = item.get("related_line_range")
-        related_line_range = (
-            (raw_rel[0], raw_rel[1])
-            if isinstance(raw_rel, list)
-            and len(raw_rel) == 2
-            and all(isinstance(x, int) for x in raw_rel)
-            else None
-        )
+        related_line_range = entries_by_id[entry_ids[1]].line_range if len(entry_ids) > 1 else None
 
         severity = str(item.get("severity", "warn"))
         if severity not in ("error", "warn", "info"):

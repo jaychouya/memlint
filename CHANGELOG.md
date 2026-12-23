@@ -5,6 +5,16 @@ All notable changes to `memlint` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-23
+
+### Product, Trust & UX Milestone (P0 + P1)
+- **Hard LLM grounding & graceful fallback**: `parse_semantic_response` now drops hallucinated issues referencing non-existent `entry_ids` and always pins `source_file`/`line_range` from verified anchors; LLM API failures gracefully degrade to deterministic local findings with a visible `notice`.
+- **Alert fatigue elimination**: Collapsed `missing_metadata` into a single file-level summary when >3 entries lack tags in a file, and allowlisted RFC 2606 example domains (`@example.com`, `@localhost`) and placeholder secret strings (`sk-your-key-...`).
+- **One-shot real memory discovery (`memlint scan --auto`)**: Auto-discovers local Claude Code, Codex, Cursor, and project memory files.
+- **One-command rollback (`memlint undo`)**: Restores memory files atomically from the latest timestamped `.bak` backup.
+- **Honest `merge` vs `delete`**: Near-duplicate drops are labeled `delete`; `merge` with `replacement_text` replaces lines in-place.
+- **Value translation & consistent defaults**: Reports display 100-turn token savings and security block counts; MCP server default mode now matches CLI (`mock=False`).
+
 ## [0.1.3] - 2026-12-23
 
 ### Critical Correctness & Reliability Fixes

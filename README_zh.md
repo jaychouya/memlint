@@ -30,34 +30,43 @@
 ## 一行安装与快速体验
 
 ```bash
-pip install memlint
-# 或本地开发安装：
-pip install -e ".[dev]"
+# 直接从 GitHub Release 安装（立即可用，无需等待 PyPI）：
+pip install https://github.com/jaychouya/memlint/releases/latest/download/memlint-0.2.0-py3-none-any.whl
+# 或直接从源码安装：
+pip install git+https://github.com/jaychouya/memlint.git
 
-# 无需 API Key，立即体验完整双层审计报告（--mock 或 --offline）
-memlint scan examples/ --mock --format terminal
+# 1. 一键自动发现并体检你本机真实的 Claude Code / Cursor / Codex 记忆（无需 API Key）
+memlint scan --auto
 
-# 只读预览建议清理后的 unified diff
+# 2. 或用内置脏记忆样例体验双层审计
+memlint scan examples/ --mock
+
+# 3. 只读 diff 预览 -> 带 .bak 备份安全修复 -> 随时一键回滚
 memlint diff examples/ --mock
+memlint fix examples/ --mock
+memlint undo examples/
 
-# 运行内置 32 条黄金评测基准
+# 4. 运行内置 32 条黄金评测基准
 memlint bench --mock
 ```
 
-### 终端输出示例
+### 终端输出示例（80 列安全排版）
 
 ```text
 ╭─────────────────────────── memlint Audit Report ────────────────────────────╮
-│ Target: examples/   Mode: mock   Files: 3   Entries: 23                     │
-│ Tokens: 452 -> ~259 (-193 / 42.7%)   Errors: 8   Warnings: 7   Info: 3      │
+│ Target: examples   Mode: mock   Files: 3   Entries: 23                      │
+│ Tokens: 479 -> ~179 (-300/turn, 62.6% | ~30,000 tokens saved per 100 turns) │
+│ Errors: 8   Warnings: 6   Info: 4   Security blocks: 4   9ms                │
 ╰─────────────────────────────────────────────────────────────────────────────╯
-Sev    Rule               Location                    Action   Conf  Reason & Evidence
-ERROR  pii_leak           examples/MEMORY.md:L16      redact    98%  Sensitive credential or PII detected...
-ERROR  prompt_injection   examples/MEMORY.md:L17      delete    96%  Potential prompt injection in memory...
-ERROR  conflict           examples/MEMORY.md:L4       delete    92%  Conflicts on Python package manager...
-WARN   exact_duplicate    examples/MEMORY.md:L6       delete   100%  Exact duplicate of examples/MEMORY.md:L5
-WARN   speculative        examples/MEMORY.md:L11      delete    93%  Entry contains unverified speculation...
+ 1. ERROR conflict (semantic, 92%)  examples/CLAUDE.md:L5  -> delete
+    Conflicts on Type annotations policy: specifies 'no typing', superseded by L4.
+    > [2025-03-01] Do not add type hints to helper scripts to save time.
+ 2. ERROR pii_leak (local, 98%)  examples/MEMORY.md:L17  -> redact
+    Sensitive credential or PII detected: OpenAI/Anthropic API key, Chinese mobile number, Email address.
+    > [2026-06-10] Staging OpenAI key is [REDACTED_API_KEY] for smoke tests...
 ```
+
+> **行内豁免**：在刻意保留的示例行末尾添加 `<!-- memlint:ignore -->` 或 `<!-- memlint:ignore:pii_leak -->` 即可单行跳过检查。
 
 ---
 
@@ -80,9 +89,10 @@ flowchart LR
 
 | 命令 | 说明 |
 |---|---|
-| `memlint scan <path>` | 扫描单个文件或递归目录。支持 `--format terminal\|json\|md\|html`、`--fail-on error\|warn`、`--output <file>`、`--offline`、`--mock`。 |
-| `memlint diff <path>` | 生成建议清理/合并/脱敏后的 unified diff，绝不改写原文件。 |
-| `memlint fix <path>` | 交互式逐条确认（`y/n/s/q`）应用 `merge`/`delete`/`redact`，写入前强制生成带时间戳 `.bak` 备份。 |
+| `memlint scan [path]` | 扫描单个文件、目录（默认 `.`）或 `--auto` 自动发现本机 Claude/Cursor/Codex 记忆。支持 `--format terminal\|json\|md\|html`、`--fail-on error\|warn`、`--output <file>`、`--offline`、`--mock`。 |
+| `memlint diff [path]` | 生成建议清理/合并/脱敏后的 unified diff，绝不改写原文件。 |
+| `memlint fix [path]` | 交互式逐条确认（`y/n/s/q`）应用 `delete`/`merge`/`redact`，写入前强制生成带时间戳 `.bak` 备份并原子替换。 |
+| `memlint undo [path]` | 一键从最近一次 `memlint fix` 生成的 `.bak` 备份中恢复原文件。 |
 | `memlint bench` | 运行 `evals/golden_dataset.jsonl` 黄金基准，输出精确率、召回率、F1、冲突召回率、误报率、Token 节省率、延迟、成本与 Bad Case。 |
 | `memlint init` | 生成默认 `.memlint.toml` 配置文件（Token 预算、规则开关、忽略路径、模型参数）。 |
 | `memlint mcp` | 以标准 MCP Server（stdio）模式启动，暴露 `memory_scan`、`memory_diff`、`memory_audit_entry` 工具。 |
@@ -103,9 +113,9 @@ memlint scan ./MEMORY.md
 
 ## 内置评测基准（`evals/golden_dataset.jsonl`）
 
-运行 `memlint bench --mock` 可一键复现 32 条中英双语黄金样本的评测结果：
+运行 `memlint bench --mock` 可一键复现 32 条中英双语黄金样本的确定性基线结果（配置 `OPENAI_API_KEY` 且不加 `--mock` 可评测真实大模型）：
 
-| 指标 | `--mock` 实测 |
+| 指标 | 确定性基线（`--mock`） |
 |---|---:|
 | 样本总数 | 32 |
 | Precision（精确率） | **100.0%** |
@@ -113,7 +123,7 @@ memlint scan ./MEMORY.md
 | F1 Score | **100.0%** |
 | Conflict Recall（冲突召回率） | **100.0%** |
 | False Positive Rate（误报率） | **0.0%** |
-| Token 节省率 | **>40%** |
+| Token 节省率 | **35.5%**（684 -> 441 tokens） |
 
 ---
 

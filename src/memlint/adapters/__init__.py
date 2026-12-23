@@ -83,3 +83,51 @@ def load_memories(target: Path, config: MemlintConfig) -> tuple[list[Path], list
     for file_path in files:
         entries.extend(load_entries_from_file(file_path))
     return files, entries
+
+
+def discover_auto_memory_files(config: MemlintConfig, cwd: Path | None = None) -> list[Path]:
+    """Auto-discover real local AI agent memory files across cwd and user home directories."""
+    base = cwd or Path.cwd()
+    home = Path.home()
+    candidates: list[Path] = [
+        base / "MEMORY.md",
+        base / "CLAUDE.md",
+        base / "AGENTS.md",
+        base / ".cursorrules",
+        home / ".claude" / "CLAUDE.md",
+        home / ".codex" / "AGENTS.md",
+    ]
+    claude_projects = home / ".claude" / "projects"
+    if claude_projects.is_dir():
+        candidates.extend(sorted(claude_projects.glob("*/memory/*.md")))
+
+    seen: set[Path] = set()
+    found: list[Path] = []
+    max_bytes = config.budget.max_file_size_bytes
+    for path in candidates:
+        if not path.is_file():
+            continue
+        resolved = path.resolve()
+        if resolved in seen:
+            continue
+        if _is_ignored(path, config.ignore):
+            continue
+        try:
+            if path.stat().st_size > max_bytes:
+                continue
+        except OSError:
+            continue
+        seen.add(resolved)
+        found.append(path)
+    return found
+
+
+def load_auto_memories(
+    config: MemlintConfig, cwd: Path | None = None
+) -> tuple[list[Path], list[MemoryEntry]]:
+    """Discover and parse auto-discovered local AI agent memory files."""
+    files = discover_auto_memory_files(config, cwd=cwd)
+    entries: list[MemoryEntry] = []
+    for file_path in files:
+        entries.extend(load_entries_from_file(file_path))
+    return files, entries

@@ -14,8 +14,8 @@ from rich.table import Table
 from memlint import __version__
 from memlint.bench import run_benchmark
 from memlint.config import load_config, write_default_config
-from memlint.engine import scan_path
-from memlint.fixer import apply_interactive_fix, generate_unified_diff
+from memlint.engine import scan_auto, scan_path
+from memlint.fixer import apply_interactive_fix, generate_unified_diff, undo_latest_backups
 from memlint.mcp_server import serve_stdio
 from memlint.models import Issue
 from memlint.reporters import format_html, format_json, format_markdown, render_terminal
@@ -69,13 +69,22 @@ def scan(
     mock: bool = typer.Option(
         False, "--mock", help="Run deterministic mock semantic layer without an API key."
     ),
+    auto: bool = typer.Option(
+        False,
+        "--auto",
+        help="Auto-discover local Claude Code, Codex, Cursor, and project memory files.",
+    ),
     config_file: Path | None = typer.Option(None, "--config", "-c", help="Path to .memlint.toml."),
 ) -> None:
     """Audit AI agent memory files for hygiene, conflicts, bloat, and security issues."""
     cfg = load_config(config_file)
     auto_offline = not offline and not mock and cfg.llm.resolve_api_key() is None
     try:
-        report = scan_path(path, cfg, offline=offline, mock=mock)
+        report = (
+            scan_auto(cfg, offline=offline, mock=mock)
+            if auto
+            else scan_path(path, cfg, offline=offline, mock=mock)
+        )
     except Exception as exc:
         err_console.print(f"[bold red]Error:[/bold red] {exc}")
         raise typer.Exit(2) from exc
@@ -181,6 +190,25 @@ def fix(
     )
     for bak in result.backups:
         console.print(f"  Backup created: [cyan]{bak}[/cyan]")
+
+
+@app.command()
+def undo(
+    path: Path = typer.Argument(
+        Path("."), help="File or directory to restore from the latest .bak backup."
+    ),
+) -> None:
+    """Restore memory file(s) from the most recent timestamped .bak backup created by `memlint fix`."""
+    try:
+        restored = undo_latest_backups(path)
+    except Exception as exc:
+        err_console.print(f"[bold red]Error:[/bold red] {exc}")
+        raise typer.Exit(2) from exc
+    if not restored:
+        console.print("[yellow]No timestamped .bak backups found to restore.[/yellow]")
+        return
+    for orig, bak in restored:
+        console.print(f"[bold green]Restored[/bold green] {orig} [dim](from {bak.name})[/dim]")
 
 
 @app.command()

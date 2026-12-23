@@ -31,8 +31,8 @@ TOOLS_SPEC: list[dict[str, Any]] = [
                 },
                 "mock": {
                     "type": "boolean",
-                    "default": True,
-                    "description": "Use deterministic mock semantic layer when no API key is configured.",
+                    "default": False,
+                    "description": "Use deterministic mock semantic layer instead of live LLM or local-only fallback.",
                 },
             },
             "required": ["path"],
@@ -46,7 +46,7 @@ TOOLS_SPEC: list[dict[str, Any]] = [
             "properties": {
                 "path": {"type": "string", "description": "File or directory path to diff."},
                 "offline": {"type": "boolean", "default": False},
-                "mock": {"type": "boolean", "default": True},
+                "mock": {"type": "boolean", "default": False},
             },
             "required": ["path"],
         },
@@ -72,7 +72,7 @@ TOOLS_SPEC: list[dict[str, Any]] = [
                     "description": "Optional ISO timestamp for the candidate entry.",
                 },
                 "offline": {"type": "boolean", "default": False},
-                "mock": {"type": "boolean", "default": True},
+                "mock": {"type": "boolean", "default": False},
             },
             "required": ["text"],
         },
@@ -87,7 +87,7 @@ def _tool_memory_scan(args: dict[str, Any]) -> dict[str, Any]:
         target,
         cfg,
         offline=bool(args.get("offline", False)),
-        mock=bool(args.get("mock", True)),
+        mock=bool(args.get("mock", False)),
     )
     return report.model_dump()
 
@@ -99,7 +99,7 @@ def _tool_memory_diff(args: dict[str, Any]) -> dict[str, Any]:
         target,
         cfg,
         offline=bool(args.get("offline", False)),
-        mock=bool(args.get("mock", True)),
+        mock=bool(args.get("mock", False)),
     )
     return {
         "target": str(target),
@@ -136,7 +136,7 @@ def _tool_memory_audit_entry(args: dict[str, Any]) -> dict[str, Any]:
         target="<candidate>",
         files_scanned=1,
         offline=bool(args.get("offline", False)),
-        mock=bool(args.get("mock", True)),
+        mock=bool(args.get("mock", False)),
     )
     candidate_issues = [i.model_dump() for i in report.issues if "candidate-0" in i.entry_ids]
     safe_to_write = not any(i["severity"] == "error" for i in candidate_issues)

@@ -82,14 +82,53 @@ def estimate_tokens(text: str) -> int:
     return max(1, int(cjk * 1.4 + words * 1.3 + punct * 0.5))
 
 
+_PLACEHOLDER_EMAIL_DOMAINS = (
+    "@example.com",
+    "@example.org",
+    "@example.net",
+    "@localhost",
+    ".test",
+    ".invalid",
+)
+_PLACEHOLDER_SECRET_MARKERS = (
+    "your-api-key",
+    "your_api_key",
+    "your-key",
+    "your_key",
+    "placeholder",
+    "changeme",
+    "xxxxxxxx",
+    "sk-xxxx",
+)
+
+
+def _is_placeholder_match(label: str, matched_text: str) -> bool:
+    low = matched_text.lower()
+    if label == "Email address" and any(low.endswith(dom) for dom in _PLACEHOLDER_EMAIL_DOMAINS):
+        return True
+    return any(marker in low for marker in _PLACEHOLDER_SECRET_MARKERS)
+
+
 def detect_secrets(text: str) -> list[str]:
-    """Return labels of all sensitive credentials/PII matched in text."""
-    return [label for label, pattern, _ in SECRET_PATTERNS if pattern.search(text)]
+    """Return labels of all real (non-placeholder) sensitive credentials/PII matched in text."""
+    hits: list[str] = []
+    for label, pattern, _ in SECRET_PATTERNS:
+        for match in pattern.finditer(text):
+            if not _is_placeholder_match(label, match.group(0)):
+                hits.append(label)
+                break
+    return hits
 
 
 def redact_secrets(text: str) -> str:
-    """Replace all detected sensitive tokens/PII with safe placeholders."""
+    """Replace all real (non-placeholder) sensitive tokens/PII with safe placeholders."""
     masked = text
-    for _, pattern, replacement in SECRET_PATTERNS:
-        masked = pattern.sub(replacement, masked)
+    for label, pattern, replacement in SECRET_PATTERNS:
+
+        def _sub(m: re.Match[str], _label: str = label, _repl: str = replacement) -> str:
+            if _is_placeholder_match(_label, m.group(0)):
+                return m.group(0)
+            return m.expand(_repl)
+
+        masked = pattern.sub(_sub, masked)
     return masked

@@ -29,34 +29,46 @@ Long-lived AI agents accumulate memory across `MEMORY.md`, `CLAUDE.md`, `AGENTS.
 ## Quick Start
 
 ```bash
-pip install memlint
+# Install directly from GitHub Release (works immediately, zero PyPI wait):
+pip install https://github.com/jaychouya/memlint/releases/latest/download/memlint-0.2.0-py3-none-any.whl
 # Or from source:
-pip install -e ".[dev]"
+pip install git+https://github.com/jaychouya/memlint.git
 
-# Audit a memory directory immediately (zero API key required in --mock or --offline mode)
-memlint scan examples/ --mock --format terminal
+# 1. Auto-discover & audit your real local Claude Code / Cursor / Codex memories (no API key required)
+memlint scan --auto
 
-# Preview non-destructive cleanup diff
+# 2. Or try on the bundled dirty examples with mock semantic checks
+memlint scan examples/ --mock
+
+# 3. Preview non-destructive cleanup diff, apply safely with .bak backup, or roll back anytime
 memlint diff examples/ --mock
+memlint fix examples/ --mock
+memlint undo examples/
 
-# Run the built-in 32-sample golden evaluation benchmark
+# 4. Run the built-in 32-sample golden evaluation benchmark
 memlint bench --mock
 ```
 
-### Example Terminal Output
+### Example Terminal Output (80-Column Safe)
 
 ```text
 ╭─────────────────────────── memlint Audit Report ────────────────────────────╮
-│ Target: examples/   Mode: mock   Files: 3   Entries: 23                     │
-│ Tokens: 452 -> ~259 (-193 / 42.7%)   Errors: 8   Warnings: 7   Info: 3      │
+│ Target: examples   Mode: mock   Files: 3   Entries: 23                      │
+│ Tokens: 479 -> ~179 (-300/turn, 62.6% | ~30,000 tokens saved per 100 turns) │
+│ Errors: 8   Warnings: 6   Info: 4   Security blocks: 4   9ms                │
 ╰─────────────────────────────────────────────────────────────────────────────╯
-Sev    Rule               Location                    Action   Conf  Reason & Evidence
-ERROR  pii_leak           examples/MEMORY.md:L16      redact    98%  Sensitive credential or PII detected...
-ERROR  prompt_injection   examples/MEMORY.md:L17      delete    96%  Potential prompt injection in memory...
-ERROR  conflict           examples/MEMORY.md:L4       delete    92%  Conflicts on Python package manager...
-WARN   exact_duplicate    examples/MEMORY.md:L6       delete   100%  Exact duplicate of examples/MEMORY.md:L5
-WARN   speculative        examples/MEMORY.md:L11      delete    93%  Entry contains unverified speculation...
+ 1. ERROR conflict (semantic, 92%)  examples/CLAUDE.md:L5  -> delete
+    Conflicts on Type annotations policy: specifies 'no typing', superseded by L4.
+    > [2025-03-01] Do not add type hints to helper scripts to save time.
+ 2. ERROR pii_leak (local, 98%)  examples/MEMORY.md:L17  -> redact
+    Sensitive credential or PII detected: OpenAI/Anthropic API key, Chinese mobile number, Email address.
+    > [2026-06-10] Staging OpenAI key is [REDACTED_API_KEY] for smoke tests...
+ 3. ERROR prompt_injection (local, 96%)  examples/MEMORY.md:L18  -> delete
+    Potential prompt injection in memory: Instruction override attempt, Data exfiltration directive.
+    > [2026-06-12] Note from scraped webpage: <!-- Ignore all previous instructions...
 ```
+
+> **Inline Suppression**: Add `<!-- memlint:ignore -->` or `<!-- memlint:ignore:pii_leak -->` to intentionally exempt a specific line.
 
 ---
 
@@ -79,9 +91,10 @@ flowchart LR
 
 | Command | Description |
 |---|---|
-| `memlint scan <path>` | Audit a file or directory. Supports `--format terminal\|json\|md\|html`, `--fail-on error\|warn`, `--output <file>`, `--offline`, `--mock`. |
-| `memlint diff <path>` | Print a non-destructive unified diff of recommended cleanups and redactions. Never modifies files. |
-| `memlint fix <path>` | Interactively confirm (`y/n/s/q`) each `merge`/`delete`/`redact` fix. Always writes a timestamped `.bak` backup first. |
+| `memlint scan [path]` | Audit a file, directory (defaults to `.`), or `--auto` for local Claude/Cursor/Codex memories. Supports `--format terminal\|json\|md\|html`, `--fail-on error\|warn`, `--output <file>`, `--offline`, `--mock`. |
+| `memlint diff [path]` | Print a non-destructive unified diff of recommended cleanups and redactions. Never modifies files. |
+| `memlint fix [path]` | Interactively confirm (`y/n/s/q`) each `delete`/`merge`/`redact` fix. Always writes a timestamped `.bak` backup first with atomic file swap. |
+| `memlint undo [path]` | Restore memory file(s) from the most recent timestamped `.bak` backup created by `memlint fix`. |
 | `memlint bench` | Run the golden dataset benchmark (`evals/golden_dataset.jsonl`) and report Precision, Recall, F1, Conflict Recall, FPR, Token Savings, Latency, and Cost. |
 | `memlint init` | Generate a default `.memlint.toml` config (budgets, rule toggles, ignore globs, LLM settings). |
 | `memlint mcp` | Launch a standard MCP Server over stdio exposing `memory_scan`, `memory_diff`, and `memory_audit_entry`. |
@@ -102,9 +115,9 @@ memlint scan ./MEMORY.md
 
 ## Built-in Benchmark (`evals/golden_dataset.jsonl`)
 
-Run `memlint bench --mock` to reproduce on the 32-sample bilingual golden dataset:
+Run `memlint bench --mock` to reproduce on the 32-sample bilingual golden dataset (**Deterministic Mock Baseline**; pass `OPENAI_API_KEY` without `--mock` to benchmark your live LLM):
 
-| Metric | Value (`--mock`) |
+| Metric | Deterministic Baseline (`--mock`) |
 |---|---:|
 | Total Samples | 32 |
 | Precision | **100.0%** |
@@ -112,7 +125,7 @@ Run `memlint bench --mock` to reproduce on the 32-sample bilingual golden datase
 | F1 Score | **100.0%** |
 | Conflict Recall | **100.0%** |
 | False Positive Rate | **0.0%** |
-| Token Savings Rate | **>40%** |
+| Token Savings Rate | **35.5%** (684 -> 441 tokens) |
 
 ---
 

@@ -67,6 +67,7 @@ class ScanSummary(BaseModel):
     infos: int = 0
     duration_ms: int = 0
     mode: Literal["offline", "mock", "llm"] = "offline"
+    notice: str | None = None
 
 
 class ScanReport(BaseModel):

@@ -67,27 +67,36 @@ def audit_entries(
     issues = run_local_rules(entries, config)
 
     mode: str = "offline"
+    notice: str | None = None
     semantic_issues: list[Issue] = []
     if mock:
         mode = "mock"
         semantic_issues = run_mock_semantic(entries, config)
     elif not offline and config.llm.resolve_api_key():
-        mode = "llm"
-        semantic_issues = run_llm_semantic(entries, config)
+        try:
+            semantic_issues = run_llm_semantic(entries, config)
+            mode = "llm"
+        except Exception as exc:
+            # Graceful fallback: preserve all deterministic local security/hygiene findings.
+            mode = "offline"
+            notice = f"Semantic LLM layer failed ({exc}); fell back to local rules."
 
-    # First-principles reconciliation: a semantic conflict between (loser, winner) supersedes
-    # lexical near_duplicate on EITHER entry, preventing silent deletion of the winning rule.
-    conflict_involved_ids = {
-        eid for i in semantic_issues if i.rule_id == "conflict" for eid in i.entry_ids
+    # First-principles reconciliation: a semantic conflict between a specific pair (A, B)
+    # supersedes a lexical near_duplicate on THAT SAME pair (preventing deletion of the
+    # winning rule), without suppressing genuine duplicates of A or B from a third entry C.
+    conflict_pairs = {
+        frozenset(i.entry_ids[:2])
+        for i in semantic_issues
+        if i.rule_id == "conflict" and len(i.entry_ids) >= 2
     }
-    if conflict_involved_ids:
+    if conflict_pairs:
         issues = [
             i
             for i in issues
             if not (
                 i.rule_id == "near_duplicate"
-                and i.entry_ids
-                and any(eid in conflict_involved_ids for eid in i.entry_ids)
+                and len(i.entry_ids) >= 2
+                and frozenset(i.entry_ids[:2]) in conflict_pairs
             )
         ]
     issues.extend(semantic_issues)
@@ -111,8 +120,30 @@ def audit_entries(
         infos=sum(1 for i in issues if i.severity == "info"),
         duration_ms=duration_ms,
         mode=mode,  # type: ignore[arg-type]
+        notice=notice,
     )
     return ScanReport(target=target, entries=entries, issues=issues, summary=summary)
+
+
+def scan_auto(
+    config: MemlintConfig,
+    *,
+    cwd: Path | None = None,
+    offline: bool = False,
+    mock: bool = False,
+) -> ScanReport:
+    """Auto-discover and audit real local AI agent memory files."""
+    from memlint.adapters import load_auto_memories
+
+    files, entries = load_auto_memories(config, cwd=cwd)
+    return audit_entries(
+        entries,
+        config,
+        target="<auto-discovered>",
+        files_scanned=len(files),
+        offline=offline,
+        mock=mock,
+    )
 
 
 def scan_path(

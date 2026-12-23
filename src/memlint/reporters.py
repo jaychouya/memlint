@@ -22,6 +22,7 @@ def render_terminal(report: ScanReport, console: Console) -> None:
     s = report.summary
     saved = max(0, s.total_tokens - s.estimated_tokens_after_fix)
     pct = (saved / s.total_tokens * 100) if s.total_tokens > 0 else 0.0
+    sec_blocks = sum(1 for i in report.issues if i.rule_id in ("pii_leak", "prompt_injection"))
 
     header = (
         f"[bold]Target:[/bold] {report.target}   "
@@ -29,13 +30,16 @@ def render_terminal(report: ScanReport, console: Console) -> None:
         f"[bold]Files:[/bold] {s.files_scanned}   "
         f"[bold]Entries:[/bold] {s.entries_scanned}\n"
         f"[bold]Tokens:[/bold] {s.total_tokens} -> ~{s.estimated_tokens_after_fix} "
-        f"([green]-{saved} / {pct:.1f}%[/green])   "
+        f"([green]-{saved}/turn, {pct:.1f}% | ~{saved * 100:,} tokens saved per 100 turns[/green])\n"
         f"[bold red]Errors: {s.errors}[/bold red]   "
         f"[bold yellow]Warnings: {s.warnings}[/bold yellow]   "
         f"[cyan]Info: {s.infos}[/cyan]   "
+        f"[bold]Security blocks:[/bold] {sec_blocks}   "
         f"[dim]{s.duration_ms}ms[/dim]"
     )
     console.print(Panel(header, title="memlint Audit Report", border_style="blue"))
+    if s.notice:
+        console.print(f"[bold yellow]Notice:[/bold yellow] {s.notice}")
 
     if not report.issues:
         console.print("[bold green]No issues found. Memory store is clean.[/bold green]")
@@ -65,6 +69,7 @@ def format_markdown(report: ScanReport) -> str:
     s = report.summary
     saved = max(0, s.total_tokens - s.estimated_tokens_after_fix)
     pct = (saved / s.total_tokens * 100) if s.total_tokens > 0 else 0.0
+    sec_blocks = sum(1 for i in report.issues if i.rule_id in ("pii_leak", "prompt_injection"))
 
     lines = [
         "# memlint Audit Report",
@@ -72,10 +77,12 @@ def format_markdown(report: ScanReport) -> str:
         f"- **Target**: `{report.target}`",
         f"- **Mode**: `{s.mode}`",
         f"- **Files / Entries**: {s.files_scanned} / {s.entries_scanned}",
-        f"- **Tokens**: {s.total_tokens} -> ~{s.estimated_tokens_after_fix} (-{saved}, {pct:.1f}%)",
-        f"- **Findings**: {s.errors} errors, {s.warnings} warnings, {s.infos} info ({s.duration_ms}ms)",
+        f"- **Tokens**: {s.total_tokens} -> ~{s.estimated_tokens_after_fix} (-{saved}/turn, {pct:.1f}% | ~{saved * 100:,} tokens per 100 turns)",
+        f"- **Findings**: {s.errors} errors ({sec_blocks} security), {s.warnings} warnings, {s.infos} info ({s.duration_ms}ms)",
         "",
     ]
+    if s.notice:
+        lines.extend([f"> **Notice**: {s.notice}", ""])
 
     if not report.issues:
         lines.append("No issues found.")

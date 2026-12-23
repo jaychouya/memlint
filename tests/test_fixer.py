@@ -78,3 +78,21 @@ def test_fix_preserves_winning_conflict_entry_with_high_lexical_overlap(tmp_path
     remaining = jl.read_text(encoding="utf-8")
     assert "Always reply in English" in remaining
     assert "Always reply in Chinese" not in remaining
+
+
+def test_undo_latest_backups_restores_original_file(tmp_path: Path) -> None:
+    from memlint.fixer import undo_latest_backups
+
+    md = tmp_path / "MEMORY.md"
+    original = "- [2026-06-01] [user] Always use uv.\n- [2026-06-01] [user] Always use uv.\n"
+    md.write_text(original, encoding="utf-8")
+
+    report = scan_path(md, MemlintConfig(), offline=True)
+    fix_res = apply_interactive_fix(report, prompt_fn=lambda _issue: "y")
+    assert fix_res.applied == 1
+    assert md.read_text(encoding="utf-8") != original
+
+    restored = undo_latest_backups(md)
+    assert len(restored) == 1
+    assert md.read_text(encoding="utf-8") == original
+    assert not fix_res.backups[0].exists()

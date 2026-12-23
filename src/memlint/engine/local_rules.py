@@ -91,6 +91,7 @@ def run_local_rules(entries: list[MemoryEntry], config: MemlintConfig) -> list[I
 
     seen_exact: dict[str, MemoryEntry] = {}
     unique_normalized: list[tuple[str, MemoryEntry]] = []
+    missing_meta_by_file: dict[str, list[MemoryEntry]] = {}
 
     for entry in entries:
         norm = _normalize_for_dedup(entry.text)
@@ -143,12 +144,9 @@ def run_local_rules(entries: list[MemoryEntry], config: MemlintConfig) -> list[I
                         quote=safe_quote,
                         reason=(
                             f"Near-duplicate ({sim:.0%} similarity) of {prev_entry.source_file}:"
-                            f"L{prev_entry.line_range[0]}-L{prev_entry.line_range[1]}."
+                            f"L{prev_entry.line_range[0]}-L{prev_entry.line_range[1]}; safe to delete redundant copy."
                         ),
-                        suggested_action="merge",
-                        replacement_text=prev_entry.text
-                        if len(prev_entry.text) >= len(entry.text)
-                        else entry.text,
+                        suggested_action="delete",
                         related_line_range=prev_entry.line_range,
                     )
                 )
@@ -219,19 +217,43 @@ def run_local_rules(entries: list[MemoryEntry], config: MemlintConfig) -> list[I
                     )
                 )
 
-        # 6. Missing Metadata
+        # 6. Missing Metadata (collect per file to avoid flooding real CLAUDE.md files)
         if rules.missing_metadata and entry.timestamp is None and entry.origin == "unknown":
+            missing_meta_by_file.setdefault(entry.source_file, []).append(entry)
+
+    for src_file, missing_entries in missing_meta_by_file.items():
+        if len(missing_entries) <= 3:
+            for entry in missing_entries:
+                issues.append(
+                    Issue(
+                        rule_id="missing_metadata",
+                        layer="local",
+                        severity="info",
+                        confidence=0.9,
+                        source_file=entry.source_file,
+                        line_range=entry.line_range,
+                        entry_ids=[entry.id],
+                        quote=redact_secrets(entry.text)[:240],
+                        reason="Missing both timestamp and origin metadata; recency and authority cannot be verified.",
+                        suggested_action="update",
+                    )
+                )
+        else:
+            first, last = missing_entries[0], missing_entries[-1]
             issues.append(
                 Issue(
                     rule_id="missing_metadata",
                     layer="local",
                     severity="info",
                     confidence=0.9,
-                    source_file=entry.source_file,
-                    line_range=entry.line_range,
-                    entry_ids=[entry.id],
-                    quote=safe_quote,
-                    reason="Missing both timestamp and origin metadata; recency and authority cannot be verified.",
+                    source_file=src_file,
+                    line_range=(first.line_range[0], last.line_range[1]),
+                    entry_ids=[e.id for e in missing_entries],
+                    quote=f"{len(missing_entries)} entries in {src_file} lack timestamp/origin tags.",
+                    reason=(
+                        f"{len(missing_entries)} entries lack timestamp and origin metadata "
+                        f"(collapsed to avoid noise; add [YYYY-MM-DD] [user] tags for recency tracking)."
+                    ),
                     suggested_action="update",
                 )
             )

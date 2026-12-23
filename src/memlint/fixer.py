@@ -5,6 +5,7 @@ from __future__ import annotations
 import difflib
 import json
 import os
+import re
 import shutil
 import tempfile
 from collections import defaultdict
@@ -57,8 +58,16 @@ def _apply_issues_to_lines(
         if (start, end) in handled_ranges:
             continue
 
-        if issue.suggested_action in ("delete", "merge"):
+        if issue.suggested_action == "delete":
             del lines[start - 1 : end]
+            handled_ranges.add((start, end))
+        elif issue.suggested_action == "merge":
+            if issue.replacement_text and not is_jsonl:
+                m_prefix = re.match(r"^(\s*(?:[-*+]|\d+[.)])\s+)", lines[start - 1])
+                prefix = m_prefix.group(1) if m_prefix else ""
+                lines[start - 1 : end] = [f"{prefix}{issue.replacement_text.strip()}"]
+            else:
+                del lines[start - 1 : end]
             handled_ranges.add((start, end))
         elif issue.suggested_action == "redact":
             for idx in range(start - 1, end):
@@ -203,3 +212,36 @@ def apply_interactive_fix(
         result.modified_files.append(path)
 
     return result
+
+
+_BAK_NAME_RE = re.compile(r"^(?P<orig>.+)\.(?P<stamp>\d{8}_\d{6}(?:_\d+)?)\.bak$")
+
+
+def undo_latest_backups(target: Path) -> list[tuple[Path, Path]]:
+    """Restore the most recent timestamped .bak backup(s) for a file or directory."""
+    if not target.exists():
+        raise FileNotFoundError(f"Target path does not exist: {target}")
+
+    latest_by_orig: dict[Path, tuple[str, Path]] = {}
+    if target.is_file():
+        candidates = sorted(target.parent.glob(f"{target.name}.*.bak"))
+    else:
+        candidates = sorted(target.rglob("*.bak"))
+
+    for bak in candidates:
+        match = _BAK_NAME_RE.match(bak.name)
+        if not match:
+            continue
+        orig = bak.with_name(match.group("orig"))
+        if target.is_file() and orig.resolve() != target.resolve():
+            continue
+        stamp = match.group("stamp")
+        prev = latest_by_orig.get(orig)
+        if prev is None or stamp > prev[0]:
+            latest_by_orig[orig] = (stamp, bak)
+
+    restored: list[tuple[Path, Path]] = []
+    for orig, (_, bak) in sorted(latest_by_orig.items()):
+        os.replace(bak, orig)
+        restored.append((orig, bak))
+    return restored
