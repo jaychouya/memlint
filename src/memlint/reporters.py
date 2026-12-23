@@ -41,8 +41,18 @@ def render_terminal(report: ScanReport, console: Console) -> None:
     if s.notice:
         console.print(f"[bold yellow]Notice:[/bold yellow] {s.notice}")
 
+    if s.files_scanned == 0:
+        console.print(
+            "[yellow]No memory files were found at this location.[/yellow]\n"
+            "[dim]Try:[/dim]\n"
+            "  • [bold]memlint scan --auto[/bold]  (check your local Claude Code / Cursor / Codex memories)\n"
+            "  • [bold]memlint scan MEMORY.md[/bold]  (point directly to a memory file)\n"
+            "  • [bold]memlint scan examples/ --mock[/bold]  (try the built-in sample)"
+        )
+        return
+
     if not report.issues:
-        console.print("[bold green]No issues found. Memory store is clean.[/bold green]")
+        console.print("[bold green]All clear — no issues found in your memory files.[/bold green]")
         return
 
     for idx, issue in enumerate(report.issues, start=1):
@@ -57,6 +67,18 @@ def render_terminal(report: ScanReport, console: Console) -> None:
         )
         console.print(f"    {issue.reason}")
         console.print(f"    [dim]> {issue.quote[:160]}[/dim]")
+
+    actionable = sum(
+        1 for i in report.issues if i.suggested_action in ("delete", "merge", "redact")
+    )
+    if actionable > 0:
+        target_arg = "" if report.target == "<auto-discovered>" else f" {report.target}"
+        mode_flag = " --mock" if s.mode == "mock" else ""
+        console.print(
+            f"\n[bold]Next step:[/bold] preview changes safely with "
+            f"[cyan]memlint diff{target_arg}{mode_flag}[/cyan], or apply with automatic backup via "
+            f"[cyan]memlint fix{target_arg}{mode_flag}[/cyan]."
+        )
 
 
 def format_json(report: ScanReport) -> str:

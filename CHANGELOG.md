@@ -5,6 +5,14 @@ All notable changes to `memlint` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-23
+
+### End-User Experience Polish
+- **Friendly empty state**: Scanning a directory with 0 memory files now explains what happened and suggests next commands (`--auto`, explicit file path, or `examples/ --mock`) instead of saying "No issues found".
+- **Loading feedback**: Added Rich terminal status spinners during `scan`, `diff`, and `fix` (skipped in machine-readable JSON/MD/HTML output).
+- **Clear next-step CTAs & undo reminder**: `scan` suggests `diff`/`fix` when actionable issues exist; `fix` explains exact change consequences before confirmation and reminds users of `memlint undo` afterward.
+- **Human-friendly error messages**: Missing paths and permission errors now explain what went wrong and what to try next instead of printing raw exceptions.
+
 ## [0.2.0] - 2026-12-23
 
 ### Product, Trust & UX Milestone (P0 + P1)

@@ -97,3 +97,16 @@ def test_cli_scan_auto_and_undo(tmp_path: Path, monkeypatch) -> None:
     res_undo = runner.invoke(app, ["undo", str(md)])
     assert res_undo.exit_code == 0
     assert md.read_text(encoding="utf-8") == original
+
+
+def test_empty_directory_and_missing_path_friendly_guidance(tmp_path: Path) -> None:
+    empty_dir = tmp_path / "empty_folder"
+    empty_dir.mkdir()
+    res_empty = runner.invoke(app, ["scan", str(empty_dir), "--offline"])
+    assert res_empty.exit_code == 0
+    assert "No memory files were found" in res_empty.stdout
+    assert "memlint scan --auto" in res_empty.stdout
+
+    res_missing = runner.invoke(app, ["scan", str(tmp_path / "nope.md"), "--offline"])
+    assert res_missing.exit_code == 2
+    assert "Could not find that file or folder" in res_missing.output
