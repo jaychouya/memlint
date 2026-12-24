@@ -110,3 +110,25 @@ def test_empty_directory_and_missing_path_friendly_guidance(tmp_path: Path) -> N
     res_missing = runner.invoke(app, ["scan", str(tmp_path / "nope.md"), "--offline"])
     assert res_missing.exit_code == 2
     assert "Could not find that file or folder" in res_missing.output
+
+
+def test_cli_select_ignore_rules_and_sarif_output(tmp_path: Path) -> None:
+    md = tmp_path / "MEMORY.md"
+    md.write_text(
+        "- Plain rule without metadata.\n"
+        "- [2026-06-01] [user] Key sk-proj-1234567890abcdef1234567890abcdef.\n",
+        encoding="utf-8",
+    )
+    res_sec = runner.invoke(
+        app, ["scan", str(md), "--offline", "--select", "pii_leak", "--format", "json"]
+    )
+    assert res_sec.exit_code == 0
+    sec_payload = json.loads(res_sec.stdout)
+    assert [i["rule_id"] for i in sec_payload["issues"]] == ["pii_leak"]
+
+    res_sarif = runner.invoke(app, ["scan", str(md), "--offline", "--format", "sarif"])
+    assert res_sarif.exit_code == 0
+    sarif = json.loads(res_sarif.stdout)
+    assert sarif["version"] == "2.1.0"
+    assert sarif["runs"][0]["tool"]["driver"]["name"] == "memlint"
+    assert len(sarif["runs"][0]["results"]) >= 1

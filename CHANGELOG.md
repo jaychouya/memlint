@@ -5,6 +5,16 @@ All notable changes to `memlint` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-24
+
+### Added
+- **Cursor `.cursor/rules/*.mdc` & YAML frontmatter support**: Markdown adapter now skips `--- ... ---` frontmatter while keeping 1-based line numbers exact, and `memlint scan --auto` discovers `.cursor/rules/*.mdc`.
+- **CLI rule filtering**: Added `--select` and `--ignore-rules` to `memlint scan` for fast security-only or noise-muted runs without editing `.memlint.toml`.
+- **SARIF 2.1.0 output (`--format sarif`)**: Native GitHub Code Scanning / Security tab integration.
+
+### Fixed
+- Updated `.github/workflows/memlint.yml` and README install snippets to use `pip install git+https://github.com/jaychouya/memlint.git` so they work out-of-the-box without waiting for PyPI.
+
 ## [0.2.1] - 2026-12-23
 
 ### End-User Experience Polish

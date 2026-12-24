@@ -13,12 +13,18 @@ from rich.table import Table
 
 from memlint import __version__
 from memlint.bench import run_benchmark
-from memlint.config import load_config, write_default_config
+from memlint.config import MemlintConfig, load_config, write_default_config
 from memlint.engine import scan_auto, scan_path
 from memlint.fixer import apply_interactive_fix, generate_unified_diff, undo_latest_backups
 from memlint.mcp_server import serve_stdio
-from memlint.models import Issue
-from memlint.reporters import format_html, format_json, format_markdown, render_terminal
+from memlint.models import ISSUE_TYPES, Issue
+from memlint.reporters import (
+    format_html,
+    format_json,
+    format_markdown,
+    format_sarif,
+    render_terminal,
+)
 
 app = typer.Typer(
     name="memlint",
@@ -51,6 +57,25 @@ _ACTION_CONSEQUENCE = {
 }
 
 
+def _apply_rule_filters(
+    cfg: MemlintConfig, select: str | None, ignore_rules: str | None
+) -> MemlintConfig:
+    """Apply --select and --ignore-rules CLI overrides to a copy of cfg."""
+    if not select and not ignore_rules:
+        return cfg
+    updated = cfg.model_copy(deep=True)
+    if select:
+        chosen = {r.strip().lower() for r in select.split(",") if r.strip()}
+        for rule in ISSUE_TYPES:
+            setattr(updated.rules, rule, rule in chosen)
+    if ignore_rules:
+        excluded = {r.strip().lower() for r in ignore_rules.split(",") if r.strip()}
+        for rule in excluded:
+            if hasattr(updated.rules, rule):
+                setattr(updated.rules, rule, False)
+    return updated
+
+
 def _version_callback(value: bool) -> None:
     if value:
         console.print(f"memlint {__version__}")
@@ -76,7 +101,7 @@ def scan(
     path: Path = typer.Argument(
         Path("."), help="Memory file or directory to audit (defaults to current dir)."
     ),
-    format: Literal["terminal", "json", "md", "html"] = typer.Option(
+    format: Literal["terminal", "json", "md", "html", "sarif"] = typer.Option(
         "terminal", "--format", "-f", help="Output report format."
     ),
     fail_on: Literal["error", "warn"] | None = typer.Option(
@@ -84,6 +109,16 @@ def scan(
     ),
     output: Path | None = typer.Option(
         None, "--output", "-o", help="Write report output to a file."
+    ),
+    select: str | None = typer.Option(
+        None,
+        "--select",
+        help="Comma-separated rules to run exclusively (e.g. pii_leak,prompt_injection).",
+    ),
+    ignore_rules: str | None = typer.Option(
+        None,
+        "--ignore-rules",
+        help="Comma-separated rules to disable for this run (e.g. missing_metadata).",
     ),
     offline: bool = typer.Option(
         False, "--offline", help="Run deterministic local rules only (zero API calls)."
@@ -99,7 +134,7 @@ def scan(
     config_file: Path | None = typer.Option(None, "--config", "-c", help="Path to .memlint.toml."),
 ) -> None:
     """Audit AI agent memory files for hygiene, conflicts, bloat, and security issues."""
-    cfg = load_config(config_file)
+    cfg = _apply_rule_filters(load_config(config_file), select, ignore_rules)
     auto_offline = not offline and not mock and cfg.llm.resolve_api_key() is None
     show_spinner = format == "terminal" and output is None
     try:
@@ -140,6 +175,8 @@ def scan(
             if format == "json"
             else format_markdown(report)
             if format == "md"
+            else format_sarif(report)
+            if format == "sarif"
             else format_html(report)
         )
         if output is not None:

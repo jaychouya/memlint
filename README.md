@@ -29,10 +29,10 @@ Long-lived AI agents accumulate memory across `MEMORY.md`, `CLAUDE.md`, `AGENTS.
 ## Quick Start
 
 ```bash
-# Install directly from GitHub Release (works immediately, zero PyPI wait):
-pip install https://github.com/jaychouya/memlint/releases/latest/download/memlint-0.2.0-py3-none-any.whl
-# Or from source:
+# Install directly from GitHub (always gets latest release):
 pip install git+https://github.com/jaychouya/memlint.git
+# Or install a prebuilt wheel from GitHub Releases:
+pip install https://github.com/jaychouya/memlint/releases/latest/download/memlint-0.3.0-py3-none-any.whl
 
 # 1. Auto-discover & audit your real local Claude Code / Cursor / Codex memories (no API key required)
 memlint scan --auto
@@ -91,7 +91,7 @@ flowchart LR
 
 | Command | Description |
 |---|---|
-| `memlint scan [path]` | Audit a file, directory (defaults to `.`), or `--auto` for local Claude/Cursor/Codex memories. Supports `--format terminal\|json\|md\|html`, `--fail-on error\|warn`, `--output <file>`, `--offline`, `--mock`. |
+| `memlint scan [path]` | Audit a file, directory (defaults to `.`), or `--auto` for local Claude/Cursor/Codex memories (`.mdc` supported). Supports `--format terminal\|json\|md\|html\|sarif`, `--select`, `--ignore-rules`, `--fail-on error\|warn`, `--output <file>`, `--offline`, `--mock`. |
 | `memlint diff [path]` | Print a non-destructive unified diff of recommended cleanups and redactions. Never modifies files. |
 | `memlint fix [path]` | Interactively confirm (`y/n/s/q`) each `delete`/`merge`/`redact` fix. Always writes a timestamped `.bak` backup first with atomic file swap. |
 | `memlint undo [path]` | Restore memory file(s) from the most recent timestamped `.bak` backup created by `memlint fix`. |
@@ -164,7 +164,7 @@ Exposed tools:
 - [ ] Embedding-backed cross-file semantic clustering for 10,000+ entry stores
 - [ ] Native adapters for Mem0, Zep, and LangGraph checkpoint stores
 - [ ] Auto-merge LLM synthesis mode (`memlint fix --synthesize`)
-- [ ] SARIF output format for GitHub Code Scanning
+- [x] SARIF 2.1.0 output format for GitHub Code Scanning (`--format sarif`)
 
 ## License
 

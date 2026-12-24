@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "memlint"
-version = "0.2.1"
+version = "0.3.0"
 description = "The complete linting, hygiene, security, and evaluation suite for AI Agent Memory."
 readme = "README.md"
 license = { text = "MIT" }

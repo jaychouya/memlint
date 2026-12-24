@@ -119,3 +119,22 @@ def test_discovery_skips_oversized_files(tmp_path: Path) -> None:
     files, entries = load_memories(tmp_path, cfg)
     assert [f.name for f in files] == ["small.md"]
     assert len(entries) == 1
+
+
+def test_cursor_mdc_skips_yaml_frontmatter_with_exact_line_numbers(tmp_path: Path) -> None:
+    rules_dir = tmp_path / ".cursor" / "rules"
+    rules_dir.mkdir(parents=True)
+    mdc = rules_dir / "python.mdc"
+    mdc.write_text(
+        "---\n"
+        "description: Python coding rules\n"
+        "globs: *.py\n"
+        "---\n"
+        "- [2026-06-01] [user] Always use uv.\n",
+        encoding="utf-8",
+    )
+    files, entries = load_memories(mdc, MemlintConfig())
+    assert len(files) == 1
+    assert len(entries) == 1
+    assert entries[0].line_range == (5, 5)
+    assert "Always use uv." in entries[0].text

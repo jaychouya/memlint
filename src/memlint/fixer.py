@@ -28,7 +28,7 @@ class FixResult:
     modified_files: list[Path] = field(default_factory=list)
 
 
-_LINE_EDITABLE_SUFFIXES = {".md", ".markdown", ".jsonl", ".ndjson"}
+_LINE_EDITABLE_SUFFIXES = {".md", ".markdown", ".mdc", ".jsonl", ".ndjson"}
 _LINE_EDITABLE_NAMES = {"MEMORY.md", "CLAUDE.md", "AGENTS.md", ".cursorrules"}
 
 

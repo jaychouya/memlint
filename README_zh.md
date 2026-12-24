@@ -30,10 +30,10 @@
 ## 一行安装与快速体验
 
 ```bash
-# 直接从 GitHub Release 安装（立即可用，无需等待 PyPI）：
-pip install https://github.com/jaychouya/memlint/releases/latest/download/memlint-0.2.0-py3-none-any.whl
-# 或直接从源码安装：
+# 直接从 GitHub 安装（始终获取最新版）：
 pip install git+https://github.com/jaychouya/memlint.git
+# 或从 GitHub Releases 下载预编译 wheel 安装：
+pip install https://github.com/jaychouya/memlint/releases/latest/download/memlint-0.3.0-py3-none-any.whl
 
 # 1. 一键自动发现并体检你本机真实的 Claude Code / Cursor / Codex 记忆（无需 API Key）
 memlint scan --auto
@@ -89,7 +89,7 @@ flowchart LR
 
 | 命令 | 说明 |
 |---|---|
-| `memlint scan [path]` | 扫描单个文件、目录（默认 `.`）或 `--auto` 自动发现本机 Claude/Cursor/Codex 记忆。支持 `--format terminal\|json\|md\|html`、`--fail-on error\|warn`、`--output <file>`、`--offline`、`--mock`。 |
+| `memlint scan [path]` | 扫描单个文件、目录（默认 `.`）或 `--auto` 自动发现本机 Claude/Cursor(`.mdc`)/Codex 记忆。支持 `--format terminal\|json\|md\|html\|sarif`、`--select`、`--ignore-rules`、`--fail-on error\|warn`、`--output <file>`、`--offline`、`--mock`。 |
 | `memlint diff [path]` | 生成建议清理/合并/脱敏后的 unified diff，绝不改写原文件。 |
 | `memlint fix [path]` | 交互式逐条确认（`y/n/s/q`）应用 `delete`/`merge`/`redact`，写入前强制生成带时间戳 `.bak` 备份并原子替换。 |
 | `memlint undo [path]` | 一键从最近一次 `memlint fix` 生成的 `.bak` 备份中恢复原文件。 |
@@ -162,7 +162,7 @@ memlint scan ./MEMORY.md
 - [ ] 面向万级记忆库的向量聚类与跨文件去重
 - [ ] 原生适配 Mem0、Zep、LangGraph Checkpoint 存储
 - [ ] 大模型自动合成合并模式（`memlint fix --synthesize`）
-- [ ] 输出 SARIF 报告接入 GitHub Code Scanning
+- [x] 输出 SARIF 2.1.0 报告接入 GitHub Code Scanning（`--format sarif`）
 
 ## License
 

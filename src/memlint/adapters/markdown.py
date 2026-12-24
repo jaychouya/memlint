@@ -62,6 +62,15 @@ def parse_markdown_file(path: Path) -> list[MemoryEntry]:
     entries: list[MemoryEntry] = []
     source = str(path)
 
+    # Skip YAML frontmatter (--- ... ---) used by Cursor .mdc and Claude memory files,
+    # while keeping 1-based line numbers exact for all body entries.
+    start_idx = 1
+    if lines and lines[0].strip() == "---":
+        for i in range(1, len(lines)):
+            if lines[i].strip() in ("---", "..."):
+                start_idx = i + 2
+                break
+
     section = ""
     in_code_fence = False
     buf_lines: list[str] = []
@@ -90,7 +99,7 @@ def parse_markdown_file(path: Path) -> list[MemoryEntry]:
         buf_lines = []
         buf_start = None
 
-    for idx, line in enumerate(lines, start=1):
+    for idx, line in enumerate(lines[start_idx - 1 :], start=start_idx):
         stripped = line.strip()
 
         if stripped.startswith("```"):

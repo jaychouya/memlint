@@ -12,7 +12,7 @@ from memlint.config import MemlintConfig
 from memlint.models import MemoryEntry
 
 MARKDOWN_NAMES = {"MEMORY.md", "CLAUDE.md", "AGENTS.md", ".cursorrules"}
-MARKDOWN_SUFFIXES = {".md", ".markdown"}
+MARKDOWN_SUFFIXES = {".md", ".markdown", ".mdc"}
 JSON_SUFFIXES = {".json"}
 JSONL_SUFFIXES = {".jsonl", ".ndjson"}
 SQLITE_SUFFIXES = {".db", ".sqlite", ".sqlite3"}
@@ -100,6 +100,9 @@ def discover_auto_memory_files(config: MemlintConfig, cwd: Path | None = None) -
     claude_projects = home / ".claude" / "projects"
     if claude_projects.is_dir():
         candidates.extend(sorted(claude_projects.glob("*/memory/*.md")))
+    cursor_rules_dir = base / ".cursor" / "rules"
+    if cursor_rules_dir.is_dir():
+        candidates.extend(sorted(cursor_rules_dir.glob("*.mdc")))
 
     seen: set[Path] = set()
     found: list[Path] = []

@@ -86,6 +86,58 @@ def format_json(report: ScanReport) -> str:
     return json.dumps(report.model_dump(), ensure_ascii=False, indent=2)
 
 
+def format_sarif(report: ScanReport) -> str:
+    """Render ScanReport as SARIF 2.1.0 for GitHub Code Scanning and security pipelines."""
+    from memlint import __version__
+
+    level_map = {"error": "error", "warn": "warning", "info": "note"}
+    seen_rules: dict[str, dict[str, str]] = {}
+    results = []
+    for i in report.issues:
+        seen_rules.setdefault(
+            i.rule_id,
+            {"id": i.rule_id, "shortDescription": {"text": f"memlint {i.rule_id} ({i.layer})"}},
+        )
+        uri = i.source_file.split("::")[0].replace("\\", "/")
+        results.append(
+            {
+                "ruleId": i.rule_id,
+                "level": level_map.get(i.severity, "warning"),
+                "message": {"text": f"{i.reason} (suggested: {i.suggested_action})"},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": uri},
+                            "region": {
+                                "startLine": max(1, i.line_range[0]),
+                                "endLine": max(1, i.line_range[1]),
+                            },
+                        }
+                    }
+                ],
+            }
+        )
+
+    sarif = {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "memlint",
+                        "version": __version__,
+                        "informationUri": "https://github.com/jaychouya/memlint",
+                        "rules": list(seen_rules.values()),
+                    }
+                },
+                "results": results,
+            }
+        ],
+    }
+    return json.dumps(sarif, ensure_ascii=False, indent=2)
+
+
 def format_markdown(report: ScanReport) -> str:
     """Render ScanReport as GitHub-flavored Markdown."""
     s = report.summary
